@@ -141,7 +141,7 @@ input,select{font-family:inherit;font-size:inherit;color:inherit}
 @media (max-width:1100px){.grid-3{grid-template-columns:1fr 1fr;gap:14px}}
 @media (max-width:640px){.grid-3{grid-template-columns:1fr;gap:12px}}
 /* 대시보드 카드 그리드 (드래그 재배치) — 같은 줄 카드는 자연스럽게 같은 높이, 내용은 카드를 꽉 채움 */
-.dash-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+.dash-grid{display:grid;grid-template-columns:repeat(10,1fr);gap:16px;align-items:start}
 @media (max-width:1100px){.dash-grid{grid-template-columns:1fr 1fr;gap:14px}}
 @media (max-width:640px){.dash-grid{grid-template-columns:1fr;gap:12px}}
 .dash-cell{min-width:0;display:flex;flex-direction:column}
@@ -153,8 +153,11 @@ input,select{font-family:inherit;font-size:inherit;color:inherit}
 .dash-cell.dragging{opacity:.45}
 .dash-cell.drag-over{outline:2px solid var(--brand);outline-offset:2px;border-radius:14px}
 .dash-drag-handle{font-size:12px;font-weight:700;color:var(--brand);padding:0;user-select:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dash-edit-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px 8px}
-.dash-edit-btns{display:flex;gap:4px;flex:0 0 auto}
+.dash-edit-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px 8px;flex-wrap:wrap}
+.dash-edit-btns{display:flex;gap:6px;flex:0 0 auto;flex-wrap:wrap;align-items:center}
+.dash-sz{display:inline-flex;align-items:center;gap:3px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:1px 4px}
+.dash-sz .szlbl{font-size:12px;font-weight:800;color:var(--ink-soft);margin:0 2px}
+.dash-sz .szval{min-width:30px;text-align:center;font-weight:700;font-size:11.5px;color:var(--ink)}
 .dash-addbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;padding:12px 14px;border:1.5px dashed var(--border-strong);border-radius:12px;background:var(--surface-2)}
 @media (max-width:1100px){.dash-grid .dash-cell{grid-column:auto!important}}
 
@@ -177,13 +180,13 @@ input,select{font-family:inherit;font-size:inherit;color:inherit}
 .sclk-time{font-size:22px;font-weight:700;color:#fff;line-height:1;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .sclk-date{font-size:13px;color:#a3d4c8;letter-spacing:.2px}
 .sclk-greet{font-size:13px;color:#7da89f;margin-top:9px;line-height:1.45;font-style:italic}
-.kpi{padding:18px 18px 16px;position:relative;overflow:hidden}
-.kpi .lbl{font-size:12.5px;color:var(--ink-soft);font-weight:600;display:flex;align-items:center;gap:7px}
-.kpi .lbl .ic{width:24px;height:24px;border-radius:7px;display:flex;align-items:center;justify-content:center}
-.kpi .ic svg{width:14px;height:14px}
-.kpi .val{font-size:25px;font-weight:800;letter-spacing:-1px;margin-top:12px;line-height:1}
-.kpi .unit{font-size:13px;font-weight:600;color:var(--ink-faint);margin-left:3px}
-.kpi .meta{font-size:11.5px;color:var(--ink-faint);margin-top:7px;font-weight:500}
+.kpi{padding:10px 16px 10px;position:relative;overflow:hidden}
+.kpi .lbl{font-size:12px;color:var(--ink-soft);font-weight:600;display:flex;align-items:center;gap:6px}
+.kpi .lbl .ic{width:20px;height:20px;border-radius:6px;display:flex;align-items:center;justify-content:center}
+.kpi .ic svg{width:13px;height:13px}
+.kpi .val{font-size:22px;font-weight:800;letter-spacing:-1px;margin-top:5px;line-height:1}
+.kpi .unit{font-size:12.5px;font-weight:600;color:var(--ink-faint);margin-left:3px}
+.kpi .meta{font-size:11px;color:var(--ink-faint);margin-top:3px;font-weight:500}
 .kpi .meta b{font-weight:700}
 .pos{color:var(--income)}.neg{color:var(--expense)}
 
@@ -1747,6 +1750,14 @@ function dashCfg(){
   return cfg;
 }
 function saveDashCfg(cfg){ lsSet(LS_DASHORDER, cfg); if(typeof markChange==='function') markChange(); }
+// 카드 크기 → {w:가로 1~10, h:세로 1~10}. 구버전(숫자 1~6 가로만)은 자동 환산.
+function cardSize(cfg,key){
+  const raw=cfg.size[key]; let w,h;
+  if(raw&&typeof raw==='object'){ w=+raw.w; h=+raw.h; }
+  else if(typeof raw==='number'){ w=Math.round(raw/6*10); h=1; } // 구버전 1~6 → 1~10
+  if(!w||isNaN(w)) w=5; if(!h||isNaN(h)) h=1;
+  return {w:Math.min(10,Math.max(1,w)), h:Math.min(10,Math.max(1,h))};
+}
 function renderDashboard(){
   const ys=yearsList();
   // 거래가 없으면 연/월 선택 옵션이 비어있을 수 있으니, 현재 연도가 옵션에 없으면 추가
@@ -1876,14 +1887,20 @@ function renderDashboard(){
     const cfg = dashCfg();
     const gridHtml = `<div class="dash-grid ${dashEditMode?'edit':''}" id="dashGrid">
       ${cfg.order.map(key=>{
-        const span=Math.min(6,Math.max(1,+cfg.size[key]||2));
-        return `<div class="dash-cell" draggable="${dashEditMode?'true':'false'}" data-card="${key}" style="grid-column:span ${span}">
+        const sz=cardSize(cfg,key); const w=sz.w, h=sz.h;
+        const minH = h>1 ? `min-height:${h*58}px;` : '';
+        return `<div class="dash-cell" draggable="${dashEditMode?'true':'false'}" data-card="${key}" style="grid-column:span ${w};${minH}">
         ${dashEditMode?`<div class="dash-edit-bar">
           <span class="dash-drag-handle">⠿ ${esc(titles[key]||key)}</span>
           <span class="dash-edit-btns">
-            <button class="btn xs" data-size-dec="${key}" title="좁게"${span<=1?' disabled':''}>−</button>
-            <span class="hint" style="margin:0;min-width:30px;text-align:center;font-weight:700;color:var(--ink)">${span}/6</span>
-            <button class="btn xs" data-size-inc="${key}" title="넓게"${span>=6?' disabled':''}>+</button>
+            <span class="dash-sz" title="가로 폭"><span class="szlbl">↔</span>
+              <button class="btn xs" data-w-dec="${key}"${w<=1?' disabled':''}>−</button>
+              <span class="szval">${w}/10</span>
+              <button class="btn xs" data-w-inc="${key}"${w>=10?' disabled':''}>+</button></span>
+            <span class="dash-sz" title="세로 높이"><span class="szlbl">↕</span>
+              <button class="btn xs" data-h-dec="${key}"${h<=1?' disabled':''}>−</button>
+              <span class="szval">${h}/10</span>
+              <button class="btn xs" data-h-inc="${key}"${h>=10?' disabled':''}>+</button></span>
             <button class="btn xs danger" data-hide="${key}" title="카드 숨기기">✕</button>
           </span></div>`:''}
         ${cards[key]||''}
@@ -1914,9 +1931,11 @@ function renderDashboard(){
   // 편집 모드: 드래그(위치) + 크기·숨김·추가
   if(dashEditMode){
     wireDashDrag();
-    const stepSize=(k,delta)=>{ const cfg=dashCfg(); const cur=Math.min(6,Math.max(1,+cfg.size[k]||2)); const next=Math.min(6,Math.max(1,cur+delta)); if(next!==cur){ cfg.size[k]=next; saveDashCfg(cfg); renderDashboard(); } };
-    document.querySelectorAll('[data-size-dec]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();stepSize(b.dataset.sizeDec,-1);});
-    document.querySelectorAll('[data-size-inc]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();stepSize(b.dataset.sizeInc,+1);});
+    const stepSize=(k,axis,delta)=>{ const cfg=dashCfg(); const cur=cardSize(cfg,k); const nv=Math.min(10,Math.max(1,cur[axis]+delta)); if(nv!==cur[axis]){ cur[axis]=nv; cfg.size[k]={w:cur.w,h:cur.h}; saveDashCfg(cfg); renderDashboard(); } };
+    document.querySelectorAll('[data-w-dec]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();stepSize(b.dataset.wDec,'w',-1);});
+    document.querySelectorAll('[data-w-inc]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();stepSize(b.dataset.wInc,'w',+1);});
+    document.querySelectorAll('[data-h-dec]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();stepSize(b.dataset.hDec,'h',-1);});
+    document.querySelectorAll('[data-h-inc]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();stepSize(b.dataset.hInc,'h',+1);});
     document.querySelectorAll('[data-hide]').forEach(b=>b.onclick=(e)=>{
       e.stopPropagation(); const k=b.dataset.hide; const cfg=dashCfg();
       cfg.order=cfg.order.filter(x=>x!==k); if(!cfg.hidden.includes(k)) cfg.hidden.push(k);
