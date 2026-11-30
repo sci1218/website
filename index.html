@@ -145,9 +145,9 @@ input,select{font-family:inherit;font-size:inherit;color:inherit}
 @media (max-width:1100px){.dash-grid{grid-template-columns:1fr 1fr;gap:14px}}
 @media (max-width:640px){.dash-grid{grid-template-columns:1fr;gap:12px}}
 .dash-cell{min-width:0;display:flex;flex-direction:column}
-.dash-cell>.card{flex:1;display:flex;flex-direction:column}
+.dash-cell>.card{height:var(--cardH,auto);display:flex;flex-direction:column;overflow:hidden}
 .dash-cell>.card>.panel-head{flex:0 0 auto}
-.dash-cell>.card>.dash-body{flex:1;display:flex;flex-direction:column}
+.dash-cell>.card>.dash-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto}
 .dash-grid.edit .dash-cell{border:1.5px dashed var(--border-strong);border-radius:14px;padding:6px;cursor:grab;background:var(--surface-2)}
 .dash-grid.edit .dash-cell:active{cursor:grabbing}
 .dash-cell.dragging{opacity:.45}
@@ -1459,9 +1459,10 @@ function filterPeriod(year,month){ // month='' → 연간, 'YYYY-MM' → 월간
 /* ============================================================
    CHARTS (hand-rolled SVG, offline-safe)
    ============================================================ */
-function chartMonthly(data, prev, cmp){
+function chartMonthly(data, prev, cmp, W, H){
   prev=prev||{}; cmp=cmp||{};
-  const W=640,H=240,pad={l:8,r:8,t:18,b:26};
+  W=W||640; H=H||240;
+  const pad={l:8,r:8,t:18,b:26};
   const iw=W-pad.l-pad.r, ih=H-pad.t-pad.b;
   // 순이익은 음수일 수 있으니 절대값도 고려. 전년값도 포함해 스케일 고정(토글해도 막대 안 흔들림)
   const prevVals=[]; Object.values(prev).forEach(p=>{ prevVals.push(p.inc,p.exp,Math.abs(p.profit)); });
@@ -1493,7 +1494,7 @@ function chartMonthly(data, prev, cmp){
     lines+=`<polyline points="${pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}" fill="none" stroke="rgba(${rgb},${op})" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
     lines+=pts.map(p=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6" fill="var(--surface,#fff)" stroke="rgba(${rgb},${op})" stroke-width="1.8"/>`).join('');
   });
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${bars}${lines}${labels}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:100%;display:block">${bars}${lines}${labels}</svg>`;
 }
 function chartDonut(data,colors){
   const total=data.reduce((s,d)=>s+d.val,0)||1;
@@ -1821,8 +1822,8 @@ function renderDashboard(){
     const cards = {
       chart: `<div class="card panel">
         <div class="panel-head"><h3>${dashY||''} ${esc(LBL.dash_chart)}</h3><span class="hint">전년 비교 · 항목 클릭</span></div>
-        <div class="dash-body" style="display:flex;flex-direction:column;justify-content:center">
-        <div id="dashChartBox">${chartMonthly(months, _dashPrev, dashCmp)}</div>
+        <div class="dash-body" style="display:flex;flex-direction:column">
+        <div id="dashChartBox" style="flex:1;min-height:110px">${chartMonthly(months, _dashPrev, dashCmp)}</div>
         <div class="legend cmp-legend">
           <span class="cmp-chip inc ${dashCmp.inc?'on':''}" data-cmp="inc"><i style="background:var(--income)"></i>수입</span>
           <span class="cmp-chip exp ${dashCmp.exp?'on':''}" data-cmp="exp"><i style="background:var(--expense)"></i>비용</span>
@@ -1888,8 +1889,8 @@ function renderDashboard(){
     const gridHtml = `<div class="dash-grid ${dashEditMode?'edit':''}" id="dashGrid">
       ${cfg.order.map(key=>{
         const sz=cardSize(cfg,key); const w=sz.w, h=sz.h;
-        const minH = h>1 ? `min-height:${h*58}px;` : '';
-        return `<div class="dash-cell" draggable="${dashEditMode?'true':'false'}" data-card="${key}" style="grid-column:span ${w};${minH}">
+        const cardH = 80 + h*56; // 세로 1~10 → 고정 높이(px). 단계가 같으면 높이도 동일
+        return `<div class="dash-cell" draggable="${dashEditMode?'true':'false'}" data-card="${key}" style="grid-column:span ${w};--cardH:${cardH}px">
         ${dashEditMode?`<div class="dash-edit-bar">
           <span class="dash-drag-handle">⠿ ${esc(titles[key]||key)}</span>
           <span class="dash-edit-btns">
@@ -1918,9 +1919,9 @@ function renderDashboard(){
   document.querySelectorAll('.cmp-chip').forEach(ch=>ch.onclick=()=>{
     const k=ch.dataset.cmp; if(!k)return;
     dashCmp[k]=!dashCmp[k]; ch.classList.toggle('on',dashCmp[k]);
-    const box=document.getElementById('dashChartBox');
-    if(box) box.innerHTML=chartMonthly(_dashMonths,_dashPrev,dashCmp);
+    fitDashChart();
   });
+  setupDashChartFit();
   document.getElementById('dM').onchange=e=>{dashM=e.target.value;dashUserSet=true;renderDashboard()};
   wireMemo();
   // 카드 위치 변경 모드 토글
@@ -1946,6 +1947,26 @@ function renderDashboard(){
       cfg.hidden=cfg.hidden.filter(x=>x!==k); if(!cfg.order.includes(k)) cfg.order.push(k);
       saveDashCfg(cfg); renderDashboard();
     });
+  }
+}
+// 차트를 카드 실제 픽셀 크기로 1:1 재렌더 → 가로·세로 조절 시 왜곡 없이 자동으로 채움
+function fitDashChart(){
+  const box=document.getElementById('dashChartBox');
+  if(!box) return;
+  const r=box.getBoundingClientRect();
+  const W=Math.max(300,Math.round(r.width)), H=Math.max(120,Math.round(r.height));
+  box.innerHTML=chartMonthly(_dashMonths,_dashPrev,dashCmp,W,H);
+}
+let _dashChartRO=null;
+function setupDashChartFit(){
+  if(_dashChartRO){ try{_dashChartRO.disconnect();}catch(_){ } _dashChartRO=null; }
+  const box=document.getElementById('dashChartBox');
+  if(!box) return;
+  fitDashChart();
+  if(typeof ResizeObserver!=='undefined'){
+    let raf=null;
+    _dashChartRO=new ResizeObserver(()=>{ if(raf)cancelAnimationFrame(raf); raf=requestAnimationFrame(fitDashChart); });
+    _dashChartRO.observe(box);
   }
 }
 function wireDashDrag(){
