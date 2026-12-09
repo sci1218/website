@@ -6990,11 +6990,14 @@ function printContract(f){
    ============================================================ */
 let asFilter = 'all'; // 'pending' | 'done' | 'all' — 초기 진입 시 전체 조회
 let asEditId=null; // A/S 인라인 수정 중인 항목 id
+let asQuery=''; // A/S 검색어 (거래처·내용·일자)
 function renderAS(){
   const today=todayStr();
+  const q=asQuery.trim().toLowerCase();
   const filtered = AS.filter(a=>{
-    if(asFilter==='pending') return !a.done;
-    if(asFilter==='done') return !!a.done;
+    const st = asFilter==='pending'? !a.done : asFilter==='done'? !!a.done : true;
+    if(!st) return false;
+    if(q){ const hay=((a.p||'')+' '+(a.m||'')+' '+(a.d||'')).toLowerCase(); if(!hay.includes(q)) return false; }
     return true;
   }).sort((a,b)=>{
     // 미완료: 일자 오름차순(가까운 일정 위에), 완료: 완료일 내림차순
@@ -7013,6 +7016,11 @@ function renderAS(){
          <button class="btn xs ${asFilter==='all'?'primary':''}" data-asf="all">전체 ${AS.length}</button>
        </div>
      </div>
+     <div style="display:flex;gap:8px;align-items:center;padding:12px 0 2px">
+       <input id="asQ" value="${esc(asQuery)}" placeholder="🔍 거래처 · 내용 · 일자로 검색" style="flex:1 1 auto">
+       <button class="btn" id="asSearchBtn">검색</button>
+       ${asQuery?`<button class="btn ghost" id="asClearBtn">초기화 (${filtered.length})</button>`:''}
+     </div>
      <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;padding:14px 0 8px;border-bottom:1px solid var(--border)">
        <div class="fld" style="flex:0 0 130px"><label>일자</label><input type="date" id="asD" value="${today}"></div>
        <div class="fld" style="flex:1 1 180px"><label>거래처</label><input id="asP" placeholder="거래처명(선택)"></div>
@@ -7028,6 +7036,12 @@ function renderAS(){
   document.getElementById('asM').addEventListener('keydown',e=>{
     if(e.key==='Enter'){e.preventDefault(); addASItem();}
   });
+  // 검색
+  const doSearch=()=>{ const el=document.getElementById('asQ'); asQuery=el?el.value:''; renderAS(); };
+  document.getElementById('asSearchBtn').onclick=doSearch;
+  document.getElementById('asQ').addEventListener('keydown',e=>{ if(e.key==='Enter'){e.preventDefault(); doSearch();} });
+  const clr=document.getElementById('asClearBtn'); if(clr) clr.onclick=()=>{ asQuery=''; renderAS(); };
+  if(asQuery){ const qi=document.getElementById('asQ'); if(qi){ qi.focus(); qi.setSelectionRange(qi.value.length,qi.value.length); } }
 }
 function addASItem(){
   const d=document.getElementById('asD').value;
@@ -7042,7 +7056,7 @@ function drawASList(rows){
   const el=document.getElementById('asList');
   if(!rows.length){
     el.innerHTML=`<div class="empty" style="padding:30px 16px;text-align:center;color:var(--ink-faint)">
-      <p>${asFilter==='pending'?'예정된 A/S가 없습니다.':asFilter==='done'?'완료된 A/S가 없습니다.':'A/S 기록이 없습니다.'}</p>
+      <p>${asQuery.trim()?`'${esc(asQuery.trim())}' 검색 결과가 없습니다.`:asFilter==='pending'?'예정된 A/S가 없습니다.':asFilter==='done'?'완료된 A/S가 없습니다.':'A/S 기록이 없습니다.'}</p>
     </div>`;
     return;
   }
